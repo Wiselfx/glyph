@@ -1,0 +1,49 @@
+name: Build ARM64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci-arm64-build]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build aarch64-linux
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+
+      - name: Install VA headers
+        run: |
+          sudo apt-get update && sudo apt-get install -y libva-dev
+          mkdir -p "$RUNNER_TEMP/va/include" "$RUNNER_TEMP/va/lib"
+          ln -s /usr/include/va "$RUNNER_TEMP/va/include/va"
+          ln -s "$(pkg-config --variable=libdir libva)/libva.so" "$RUNNER_TEMP/va/lib/libva.so"
+
+      - name: Build
+        run: |
+          zig build -Dtarget=aarch64-linux-gnu -Doptimize=ReleaseFast -Dstrip=true -Dcpu=baseline --search-prefix "$RUNNER_TEMP/va"
+          ./zig-out/bin/glyph --version
+          tar czf glyph-aarch64-linux.tar.gz -C zig-out/bin glyph
+          sha256sum glyph-aarch64-linux.tar.gz > glyph-aarch64-linux.tar.gz.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glyph-aarch64-linux
+          path: glyph-aarch64-linux.tar.gz*
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.1.0-arm64
+          name: v1.1.0-arm64
+          files: glyph-aarch64-linux.tar.gz*
